@@ -1,0 +1,184 @@
+# CYBR641 — LSASS Detection Engineering Runbook
+
+## 1. Environment and scope
+
+| Component | Value |
+|---|---|
+| Domain controller | WIN-OLPHC59PDJK |
+| Domain | cybr.local |
+| Experimental endpoint | WINENDPOINT |
+| Domain user | CYBR\\labuser1 |
+| Splunk index | main |
+
+Keep LSASS protections unchanged. Do not run credential extraction on the domain controller. This runbook contains proposed validation queries, not verified final research rules.
+
+## 2. Primary detection review — Splunk Search & Reporting
+
+### 2.1 Export current reports
+
+```spl
+| rest /servicesNS/-/-/saved/searches
+| search title="*CYBR641*"
+| table title search description eai:acl.app eai:acl.owner disabled is_scheduled cron_schedule dispatch.earliest_time dispatch.latest_time alert_type alert_comparator alert_threshold actions
+```
+
+Export as `CYBR641_Current_Saved_Searches.csv`. Preserve the original primary SPL and confirm the planned secondary detection with the group.
+
+### 2.2 Verify endpoint telemetry
+
+```spl
+index=main host="winendpoint"
+| stats count latest(_time) AS last_seen by host source sourcetype
+| convert ctime(last_seen)
+```
+
+### 2.3 Audit field extraction
+
+```spl
+index=main host="winendpoint" "Microsoft-Windows-Sysmon"
+| rex field=_raw "<EventID[^>]*>(?<xml_eid>\d+)</EventID>"
+| stats count AS total count(EventCode) AS with_EventCode count(EventID) AS with_EventID count(SourceImage) AS with_SourceImage count(TargetImage) AS with_TargetImage count(GrantedAccess) AS with_GrantedAccess by xml_eid
+```
+
+Export as `CYBR641_Field_Audit.csv`. Compare access fields specifically for Event 10. Missing extracted fields do not establish missing raw telemetry.
+
+### 2.4 Review LSASS baseline
+
+```spl
+index=main host="winendpoint" "Microsoft-Windows-Sysmon" "lsass.exe"
+| rex field=_raw "<EventID[^>]*>(?<eid>\d+)</EventID>"
+| search eid=10
+| rex field=_raw "<EventRecordID>(?<record_id>\d+)</EventRecordID>"
+| rex field=_raw "<Data Name=['\"]SourceImage['\"]>(?<source_image>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]TargetImage['\"]>(?<target_image>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]GrantedAccess['\"]>(?<access_mask>[^<]+)</Data>"
+| where match(lower(target_image), "lsass[.]exe$")
+| table _time host record_id source_image target_image access_mask
+| sort 0 _time
+```
+
+Export as `CYBR641_Endpoint_LSASS_Baseline.csv`. Review primary scope, access criteria, exclusions, evidence IDs and detection objective. Do not label all background events true negatives without independent ground truth.
+
+## 3. Secondary context candidate — Splunk
+
+```spl
+index=main host="winendpoint" "Microsoft-Windows-Sysmon"
+| rex field=_raw "<EventID[^>]*>(?<eid>\d+)</EventID>"
+| rex field=_raw "<EventRecordID>(?<record_id>\d+)</EventRecordID>"
+| rex field=_raw "(?i)<Data Name=['\"]ProcessGuid['\"]>(?<process_guid>[^<]+)</Data>"
+| rex field=_raw "(?i)<Data Name=['\"]SourceProcessGuid['\"]>(?<source_guid>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]SourceImage['\"]>(?<source_image>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]TargetImage['\"]>(?<target_image>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]GrantedAccess['\"]>(?<access_mask>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]ParentImage['\"]>(?<parent_image>[^<]+)</Data>"
+| rex field=_raw "<Data Name=['\"]CommandLine['\"]>(?<command_line>[^<]+)</Data>"
+| where eid="1" OR (eid="10" AND match(lower(target_image),"lsass[.]exe$"))
+| eval correlation_guid=lower(if(eid="10",source_guid,process_guid))
+| where isnotnull(correlation_guid)
+| eval creation_record=if(eid="1",record_id,null()), access_record=if(eid="10",record_id,null())
+| stats values(eid) AS event_ids values(creation_record) AS creation_records values(access_record) AS access_records values(source_image) AS source_image values(target_image) AS target_image values(access_mask) AS access_mask values(parent_image) AS parent_image values(command_line) AS command_line min(_time) AS first_seen max(_time) AS last_seen BY host correlation_guid
+| where mvfind(event_ids,"^10$")>=0
+| eval context_status=if(mvfind(event_ids,"^1$")>=0,"Correlated","Missing")
+| convert ctime(first_seen) ctime(last_seen)
+```
+
+Save As > Report: `CYBR641_Secondary_LSASS_Context_v1`. This is contextual enrichment, not an independently validated malicious-access detector. Missing context may mean process creation predates the search window. Confirm the group's secondary rule requirements before adoption.
+
+## 4. Scheduled alert
+
+### 4.1 Measure ingestion delay
+
+```spl
+index=main host="winendpoint" "Microsoft-Windows-Sysmon"
+| eval delay_seconds=_indextime-_time
+| stats count avg(delay_seconds) AS average_delay perc95(delay_seconds) AS p95_delay perc99(delay_seconds) AS p99_delay min(delay_seconds) AS min_delay max(delay_seconds) AS maximum_delay
+```
+
+Export `CYBR641_Ingestion_Delay.csv`. Investigate negative delays and clock skew.
+
+### 4.2 Configure alert in UI
+
+Open reviewed primary report > Run Search > Save As > Alert.
+
+| Setting | Proposed value |
+|---|---|
+| Name | CYBR641_Primary_LSASS_Alert_v1 |
+| Type | Scheduled |
+| Cron | `*/5 * * * *` |
+| Earliest | `-7m@m` |
+| Latest | `-2m@m` |
+| Trigger | Number of results > 0 |
+| Mode | Once per search |
+| Action | Add to Triggered Alerts |
+
+Validate the two-minute buffer against measured delay. Verify owner permissions and that the SPL returns no rows for a non-match (aggregation-only searches may return a row even with zero matches). Check Alerts and Activity > Triggered Alerts. Capture the actual search job and result evidence.
+
+## 5. Document protections — WINENDPOINT PowerShell
+
+Run from an authorized administrative session. These are read-only checks.
+
+```powershell
+hostname
+whoami
+Get-Date -Format o
+Get-CimInstance Win32_ComputerSystem | Select-Object Name,Domain,PartOfDomain
+Get-Service *Sysmon*,*Splunk*
+Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' | Select-Object RunAsPPL,RunAsPPLBoot
+Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Wininit';Id=12} -MaxEvents 5 | Format-List TimeCreated,Id,Message
+Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard | Select-Object SecurityServicesConfigured,SecurityServicesRunning,VirtualizationBasedSecurityStatus
+```
+
+Record registry configuration and runtime evidence separately. Missing registry values or missing retained events are not proof that protection is disabled.
+
+## 6. Pilot plan and cross-check
+
+- Preserve the reported Access Denied pilot as a blocked attempt.
+- Agree with the instructor and group on the qualifying live event criteria before testing.
+- Use legitimate live access for pipeline validation and separately labeled positive replay for logic validation. Neither proves malicious credential extraction.
+- If successful malicious access is mandatory, record it as an unresolved experimental blocker pending an approved methodology. Do not weaken protections to force a result.
+
+### 6.1 Export raw pilot evidence — Splunk
+
+Set an absolute time range covering the agreed pilot window. Record timezone and UTC bounds.
+
+```spl
+index=main host="winendpoint" "Microsoft-Windows-Sysmon"
+| rex field=_raw "<EventID[^>]*>(?<eid>\d+)</EventID>"
+| search eid IN (1,10,11)
+| rex field=_raw "<EventRecordID>(?<record_id>\d+)</EventRecordID>"
+| table _time _indextime host source sourcetype eid record_id _raw
+| sort 0 _time
+```
+
+Export `CYBR641_Pilot_Raw_Evidence.csv`. Preserve raw XML and coordinate schema, time bounds and truncation with Desmond. Run primary and secondary reports over the agreed window; separately verify the scheduled alert's actual execution window.
+
+| Validation item | Actual result |
+|---|---|
+| Episode ID | Pending |
+| UTC start/end | Pending |
+| Independent ground truth | Pending |
+| Endpoint outcome | Pending |
+| Host/channel/record ID | Pending |
+| Primary match | Pending |
+| Secondary match | Pending |
+| Actual alert/job ID | Pending |
+| Final classification | Pending |
+
+## 7. Freeze checklist
+
+- [ ] Export and review six current reports
+- [ ] Verify field extraction and endpoint baseline
+- [ ] Agree on and validate secondary detection
+- [ ] Measure ingestion delay
+- [ ] Configure and verify scheduled alert
+- [ ] Document runtime protections
+- [ ] Agree on pilot criteria and approved methodology
+- [ ] Cross-check qualifying live evidence and ground truth
+- [ ] Confirm evidence export with Desmond
+- [ ] Freeze SPL, alert settings, versions and experimental protocol
+
+Do not begin the 24 main episodes until the group approves readiness. Record changes after freeze.
+
+## 8. Current limitations
+
+The exact current primary SPL and planned secondary specification have not been supplied in this request. Queries and scheduling settings are proposed and have not been executed against the lab. A qualifying successful-access pilot remains unverified.
