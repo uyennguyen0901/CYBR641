@@ -181,4 +181,8 @@ Do not begin the 24 main episodes until the group approves readiness. Record cha
 
 ## 8. Current limitations
 
+
+6.1. Điều tra nguyên nhân ingestion delay
+Chạy trên Splunk:
+
 The exact current primary SPL and planned secondary specification have not been supplied in this request. Queries and scheduling settings are proposed and have not been executed against the lab. A qualifying successful-access pilot remains unverified.
