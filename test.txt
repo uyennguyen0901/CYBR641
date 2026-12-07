@@ -225,6 +225,19 @@ index=* host=winendpoint sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Ope
         count(eval(isnull(target_image))) AS target_missing
         BY index
 
+
+
+index=main host=winendpoint sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational"
+| rex field=_raw "<EventID[^>]*>(?<sysmon_id>[0-9]+)</EventID>"
+| rex field=_raw "<Data Name=['\"]TargetImage['\"]>(?<target_image>[^<]+)"
+| rex field=_raw "<Data Name=['\"]GrantedAccess['\"]>(?<access_mask>[^<]+)"
+| where sysmon_id="10" AND match(lower(target_image), "lsass[.]exe$")
+| eval mask=tonumber(replace(lower(trim(access_mask)), "^0x", ""), 16)
+| eval vm_read_bit=floor(mask/16)%2
+| stats count AS lsass_events
+        count(eval(vm_read_bit=1)) AS with_vm_read
+        count(eval(vm_read_bit=0)) AS without_vm_read
+        count(eval(isnull(mask))) AS missing_or_invalid_mask
 ## 13. Final checklist
 
 - [ ] Export actual six reports and review original primary.
