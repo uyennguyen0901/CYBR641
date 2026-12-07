@@ -1,5 +1,8 @@
 # CYBR641 — LSASS Detection Engineering: Final Completion Runbook
-
+index=* host=winendpoint source="WinEventLog:Security"
+earliest=1796656500 latest=1796656800 EventCode=4624 "labuser1"
+| rex field=_raw "(?m)^RecordNumber=(?<record_id>[0-9]+)"
+| table _time host source record_id _raw
 ## 0. Scope and completion gates
 
 - Experimental host: `winendpoint`; domain: `cybr.local`; AD server: `WIN-OLPHC59PDJK` (out of experimental scope).
