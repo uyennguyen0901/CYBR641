@@ -216,6 +216,14 @@ sha256sum -c SHA256SUMS.txt
 ```
 
 Share sanitized summaries, approved SPL, configuration and pilot results with Thomas via approved private channel. Keep raw logs, command lines and identities out of public GitHub. Do not claim files exist until actually exported.
+index=* host=winendpoint sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational"
+| rex field=_raw "<EventID[^>]*>(?<sysmon_id>[0-9]+)</EventID>"
+| rex field=_raw "<Data Name=['\"]TargetImage['\"]>(?<target_image>[^<]+)"
+| where sysmon_id="10"
+| stats count AS event10_count
+        count(eval(match(lower(target_image), "lsass[.]exe$"))) AS lsass_count
+        count(eval(isnull(target_image))) AS target_missing
+        BY index
 
 ## 13. Final checklist
 
