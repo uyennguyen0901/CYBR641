@@ -20,6 +20,31 @@ index=* host=winendpoint source="WinEventLog:Security" EventCode=4624 "labuser1"
 
 ## 1. Splunk CLI preflight (Debian server)
 
+
+index=* host=winendpoint source="WinEventLog:Security" EventCode=4624
+earliest=1796658300 latest=1796658600
+| rex field=_raw "(?m)^RecordNumber=(?<record_id>[0-9]+)"
+| where record_id="42649"
+| rex field=_raw "(?m)^[ \t]*New Logon:[ \t]*\r?\n[ \t]*Security ID:[^\r\n]*\r?\n[ \t]*Account Name:[ \t]*(?<account>[^\r\n]+)"
+| rex field=_raw "(?m)^[ \t]*Logon Type:[ \t]*(?<logon_type>[0-9]+)"
+| rex field=_raw "(?m)^[ \t]*Authentication Package:[ \t]*(?<auth_package>[^\r\n]+)"
+| rex field=_raw "(?m)^[ \t]*Source Network Address:[ \t]*(?<source_ip>[^\r\n]+)"
+| table _time host record_id account logon_type auth_package source_ip
+
+index=main host=winendpoint
+sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational"
+earliest=1796569200 latest=1796657573
+| rex field=_raw "<EventID[^>]*>(?<sysmon_id>[0-9]+)</EventID>"
+| rex field=_raw "<Data Name=['\"]TargetImage['\"]>(?<target_image>[^<]+)"
+| rex field=_raw "<Data Name=['\"]GrantedAccess['\"]>(?<access_mask>[^<]+)"
+| where sysmon_id="10" AND match(lower(target_image), "lsass[.]exe$")
+| eval mask=tonumber(replace(lower(trim(access_mask)), "^0x", ""), 16)
+| eval vm_read_bit=floor(mask/16)%2
+| stats count AS lsass_events
+        count(eval(vm_read_bit=1)) AS with_vm_read
+        count(eval(vm_read_bit=0)) AS without_vm_read
+        count(eval(isnull(mask))) AS missing_or_invalid_mask
+
 Run as the authorized Splunk administrator. Do not paste passwords into shell history. CLI searches may prompt for authentication; alternatively use Splunk Web.
 
 ```bash
