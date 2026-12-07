@@ -169,6 +169,17 @@ Record denied/allowed/unknown independently of the Splunk rule. Do not infer out
 
 ## 10. Search 06 — Export pilot raw evidence
 
+index=main host=winendpoint source="WinEventLog:Security" "4624" "labuser1"
+| rex field=_raw "<EventID[^>]*>(?<event_id>\d+)</EventID>"
+| rex field=_raw "<EventRecordID>(?<record_id>\d+)</EventRecordID>"
+| rex field=_raw "<TimeCreated[^>]*SystemTime=['\"](?<event_utc>[^'\"]+)"
+| rex field=_raw "<Data Name=['\"]TargetUserName['\"]>(?<account>[^<]+)"
+| rex field=_raw "<Data Name=['\"]LogonType['\"]>(?<logon_type>[^<]+)"
+| rex field=_raw "<Data Name=['\"]AuthenticationPackageName['\"]>(?<auth_package>[^<]+)"
+| rex field=_raw "<Data Name=['\"]IpAddress['\"]>(?<source_ip>[^<]+)"
+| where event_id="4624" AND logon_type="3" AND lower(account)="labuser1"
+| table event_utc host source record_id account logon_type auth_package source_ip _raw
+
 Set exact absolute pilot window in Web. Export only the small relevant window, not all historical logs.
 
 ```spl
