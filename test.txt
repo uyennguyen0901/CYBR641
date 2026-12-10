@@ -1,3 +1,10 @@
+
+| rest /services/search/jobs/scheduler__admin__search__RMD5c5f9566104ac7970_at_1796880900_280 | table sid earliestTime latestTime searchEarliestTime searchLatestTime resultCount
+
+index=main host="winendpoint" earliest=1796785069 latest=1796785790 (source="WinEventLog:Microsoft-Windows-Sysmon/Operational" OR source="WinEventLog:Security") | table _time host source _raw
+
+
+
 index=_internal sourcetype=scheduler earliest=-2h
 savedsearch_name="CYBR641_LSASS_Primary_Pilots_5m"
 | sort 0 - scheduled_time
