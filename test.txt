@@ -3,7 +3,7 @@
 
 index=main host="winendpoint" earliest=1796785069 latest=1796785790 (source="WinEventLog:Microsoft-Windows-Sysmon/Operational" OR source="WinEventLog:Security") | table _time host source _raw
 
-
+index=main host="winendpoint" earliest=1796799469 latest=1796800190 (source="WinEventLog:Microsoft-Windows-Sysmon/Operational" OR source="WinEventLog:Security") | table _time host source _raw
 
 index=_internal sourcetype=scheduler earliest=-2h
 savedsearch_name="CYBR641_LSASS_Primary_Pilots_5m"
