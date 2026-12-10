@@ -1,3 +1,9 @@
+index=_internal sourcetype=scheduler earliest=-2h
+savedsearch_name="CYBR641_LSASS_Primary_Pilots_5m"
+| sort 0 - scheduled_time
+| eval scheduled_at=strftime(scheduled_time,"%Y-%m-%d %H:%M:%S %Z")
+| eval dispatched_at=strftime(dispatch_time,"%Y-%m-%d %H:%M:%S %Z")
+| table savedsearch_name scheduled_at dispatched_at status result_count sid
 # CYBR641 — LSASS Detection Engineering: Final Completion Runbook
 index=* host=winendpoint source="WinEventLog:Security"
 earliest=1796656500 latest=1796656800 EventCode=4624 "labuser1"
