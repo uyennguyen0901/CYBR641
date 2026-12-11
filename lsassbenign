@@ -78,3 +78,26 @@ index=windows host=winendpoint source="WinEventLog:Microsoft-Windows-Sysmon/Oper
 | rex field=_raw "Name='GrantedAccess'>(?<GrantedAccess>[^<]+)"
 | stats count by SourceImage, GrantedAccess
 | sort 0 -count
+
+Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Sysmon/Operational"; Id=10} -MaxEvents 500 |
+  Where-Object { $_.Message -match "procdump" } |
+  Select-Object TimeCreated,
+    @{n="SI";e={[regex]::Match($_.Message,'SourceImage:\s*(.+)').Groups[1].Value}},
+    @{n="GA";e={[regex]::Match($_.Message,'GrantedAccess:\s*(\S+)').Groups[1].Value}}
+
+Get-ChildItem C:\ -Include Sysmon*.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+& "<path>\Sysmon64.exe" -c
+
+<Sysmon schemaversion="4.90">
+  <EventFiltering>
+    <RuleGroup groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="image">lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>
+
+<path>\Sysmon64.exe -c sysmon-lsass.xml
+
+
