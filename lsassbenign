@@ -71,3 +71,10 @@ index=windows host=winendpoint earliest=<epoch-600> latest=<epoch+600>
 (source="WinEventLog:Microsoft-Windows-Sysmon/Operational" OR source="WinEventLog:Security")
 | table _time host source _raw
 | sort 0 _time
+
+index=windows host=winendpoint source="WinEventLog:Microsoft-Windows-Sysmon/Operational" "<EventID>10</EventID>" "lsass.exe"
+| rex field=_raw "<EventRecordID>(?<EventRecordID>\d+)"
+| rex field=_raw "Name='SourceImage'>(?<SourceImage>[^<]+)"
+| rex field=_raw "Name='GrantedAccess'>(?<GrantedAccess>[^<]+)"
+| stats count by SourceImage, GrantedAccess
+| sort 0 -count
