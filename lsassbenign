@@ -100,4 +100,13 @@ Get-ChildItem C:\ -Include Sysmon*.exe -Recurse -ErrorAction SilentlyContinue | 
 
 <path>\Sysmon64.exe -c sysmon-lsass.xml
 
+(Get-Date).ToUniversalTime().ToString('o')
+& "C:\Temp\Sysinternals\procdump.exe" -accepteula -ma lsass.exe C:\Temp\lsass_benign2.dmp
+
+index=windows host=winendpoint source="WinEventLog:Microsoft-Windows-Sysmon/Operational" "<EventID>10</EventID>" "lsass.exe"
+| rex field=_raw "<EventRecordID>(?<EventRecordID>\d+)"
+| rex field=_raw "Name='SourceImage'>(?<SourceImage>[^<]+)"
+| rex field=_raw "Name='GrantedAccess'>(?<GrantedAccess>[^<]+)"
+| table _time EventRecordID SourceImage GrantedAccess
+| sort 0 -_time
 
