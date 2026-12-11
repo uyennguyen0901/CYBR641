@@ -1,0 +1,29 @@
+running benign files 
+Get-ChildItem -Path C:\ -Filter procdump*.exe -Recurse -ErrorAction SilentlyContinue | Select-Object FullName
+
+$dir = "C:\Temp\Sysinternals"
+New-Item -ItemType Directory -Force -Path $dir, "C:\Temp" | Out-Null
+Invoke-WebRequest -Uri "https://download.sysinternals.com/files/Procdump.zip" -OutFile "$dir\Procdump.zip"
+Expand-Archive -Path "$dir\Procdump.zip" -DestinationPath $dir -Force
+
+& "C:\Temp\Sysinternals\procdump.exe" -accepteula -ma lsass.exe C:\Temp\lsass_benign.dmp
+
+index=main host="winendpoint" source="WinEventLog:Microsoft-Windows-Sysmon/Operational"
+EventCode=10 TargetImage="*\\lsass.exe"
+(GrantedAccess="0x1010" OR GrantedAccess="0x1410" OR GrantedAccess="0x1438" OR GrantedAccess="0x143a" OR GrantedAccess="0x1fffff" OR GrantedAccess="0x1f1fff" OR GrantedAccess="0x1f3fff")
+| table _time EventRecordID SourceImage SourceProcessId GrantedAccess CallTrace User
+| sort 0 _time
+
+index=main host="winendpoint" source="WinEventLog:Microsoft-Windows-Sysmon/Operational"
+EventCode=10 TargetImage="*\\lsass.exe"
+NOT (User="NT AUTHORITY\\SYSTEM" OR User="NT AUTHORITY\\NETWORK SERVICE")
+| table _time EventRecordID SourceImage GrantedAccess User
+| sort 0 _time
+
+index=main host="winendpoint"
+earliest=<epoch-600> latest=<epoch+600>
+(source="WinEventLog:Microsoft-Windows-Sysmon/Operational" OR source="WinEventLog:Security")
+| table _time host source EventCode EventRecordID _raw
+| sort 0 _time
+
+... | search NOT (EventCode=11 Image="*\\splunk-winevtlog.exe")
