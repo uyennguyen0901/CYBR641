@@ -43,3 +43,12 @@ earliest=<epoch-600> latest=<epoch+600>
 | sort 0 _time
 
 ... | search NOT (EventCode=11 Image="*\\splunk-winevtlog.exe")
+
+Get-WinEvent -LogName "Microsoft-Windows-Sysmon/Operational" -MaxEvents 200 |
+  Group-Object Id | Sort-Object Count -Descending | Format-Table Count, Name
+
+dir "C:\Program Files\SplunkUniversalForwarder\etc\system\local"
+Get-Content "C:\Program Files\SplunkUniversalForwarder\etc\system\local\inputs.conf"
+
+Get-ChildItem "C:\Program Files\SplunkUniversalForwarder\etc\apps\*\local\inputs.conf" |
+  ForEach-Object { "`n=== $($_.FullName) ==="; Get-Content $_.FullName }
